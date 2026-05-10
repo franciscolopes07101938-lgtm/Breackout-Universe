@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Breakout Universe - VFX Edition</title>
+    <style>
+        :root { --primary: #2ed573; --bg-dark: #0a0a0a; --accent: #eccc68; --danger: #ff4757; }
+        body { background: var(--bg-dark); display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; margin: 0; color: white; font-family: 'Segoe UI', sans-serif; overflow: hidden; touch-action: none; }
+
+        #game-container { position: relative; width: 100%; max-width: 480px; height: 320px; box-shadow: 0 0 30px rgba(46, 213, 115, 0.1); border-radius: 12px; }
+        canvas { background: rgba(0,0,0,0.6); border: 4px solid #333; border-radius: 12px; display: block; width: 100%; height: auto; position: relative; z-index: 5; touch-action: none; }
+        #game-bg { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 12px; z-index: 1; transition: 0.5s; }
+
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; border-radius: 12px; text-align: center; z-index: 20; backdrop-filter: blur(4px); }
+        
+        #ui-panel { position: absolute; top: -45px; width: 100%; display: flex; justify-content: space-between; font-weight: bold; color: var(--primary); font-size: 18px; text-shadow: 0 0 10px rgba(46, 213, 115, 0.5); }
+        
+        button { margin: 5px; padding: 10px 20px; font-size: 14px; font-weight: bold; background: #17964a; color: white; border: none; border-radius: 6px; cursor: pointer; transition: 0.2s; }
+        button:hover { background: #21b65e; transform: translateY(-2px); }
+        
+        input, select { padding: 8px; border-radius: 6px; border: 1px solid #444; margin-bottom: 10px; background: #222; color: white; width: 80%; }
+
+        #shop-overlay { display: none; padding: 15px; }
+        .shop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: 100%; margin: 10px 0; overflow-y: auto; max-height: 180px; padding: 5px; }
+        .shop-card { background: #1a1a1a; padding: 10px; border-radius: 8px; border: 1px solid #333; transition: 0.3s; }
+        .shop-card:hover { border-color: var(--accent); }
+        .shop-card h4 { margin: 0 0 5px 0; font-size: 11px; color: #aaa; }
+        .price { color: var(--accent); font-size: 12px; margin-bottom: 5px; }
+        .owned-tag { color: var(--primary); font-size: 10px; font-weight: bold; }
+
+        #ranking-box { width: 80%; max-height: 100px; overflow-y: auto; margin-bottom: 15px; font-size: 12px; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 8px; }
+        .rank-item { display: flex; justify-content: space-between; padding: 4px 0; border-bottom: 1px solid #222; }
+
+        .admin-box { background: #0f0f0f; padding: 15px; border-radius: 12px; border: 2px solid var(--danger); width: 90%; max-height: 95%; overflow-y: auto; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div id="ui-panel">
+            <span id="lvl-txt">LVL 1</span>
+            <div><span id="score-txt">0</span> <span style="color:var(--accent); margin-left:10px;">💰 <span id="coins-txt">0</span></span></div>
+        </div>
+        
+        <div id="game-bg"></div>
+        <canvas id="gameCanvas" width="480" height="320"></canvas>
+        <button id="shop-btn" style="position:absolute; top:10px; right:10px; z-index: 25; background: rgba(0,0,0,0.5);">🛒 LOJA</button>
+
+        <div id="main-menu" class="overlay">
+            <h1 style="color: var(--primary); margin: 0; letter-spacing: 4px;">BREAKOUT</h1>
+            <p style="font-size: 10px; color: #666; margin-bottom: 10px;">UNIVERSE VFX</p>
+            <input type="text" id="nick-input" placeholder="Nickname" maxlength="12">
+            <input type="password" id="pass-input" placeholder="Senha (6 dígitos)" maxlength="6">
+            <div id="ranking-box">Sincronizando Ranking...</div>
+            <button onclick="bootGame()" style="width: 80%; padding: 15px;">INICIAR JORNADA</button>
+        </div>
+
+        <div id="shop-overlay" class="overlay">
+            <h2 style="margin: 0; color: var(--accent);">GALERIA ESPACIAL</h2>
+            <div class="shop-grid" id="shop-grid"></div>
+            <button onclick="closeShop()" style="background:#444; width: 80%;">VOLTAR</button>
+        </div>
+
+        <div id="admin-overlay" class="overlay" style="display: none;">
+            <div class="admin-box">
+                <h3 style="color:var(--danger); margin:0 0 10px 0;">PAINEL ADMIN</h3>
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left;">
+                    <div style="background:#1a1a1a; padding:8px; border-radius:5px;">
+                        <label style="font-size:10px; color:var(--danger);">LEVEL</label>
+                        <input type="number" id="adm-lvl" style="width:90%">
+                        <button onclick="admJump()" style="font-size:10px">PULAR</button>
+                    </div>
+                    <div style="background:#1a1a1a; padding:8px; border-radius:5px;">
+                        <label style="font-size:10px; color:var(--danger);">MOEDAS</label>
+                        <input type="number" id="adm-coins" style="width:90%">
+                        <button onclick="admAddCoins()" style="font-size:10px">DAR</button>
+                    </div>
+                    <div style="background:#1a1a1a; padding:8px; border-radius:5px; grid-column: span 2;">
+                        <label style="font-size:10px; color:var(--danger);">ALTERAR SCORE</label>
+                        <select id="adm-rank-select" style="width:100%"></select>
+                        <input type="number" id="adm-rank-score" placeholder="Pontos" style="width:95%">
+                        <button onclick="admSetScore()" style="width:100%">DEFINIR</button>
+                    </div>
+                    <button onclick="admToggleGod()" id="god-btn" style="background:#444">GOD: OFF</button>
+                    <button onclick="admResetRank()" style="background:var(--danger)">RESET RANK</button>
+                </div>
+                <button onclick="closeAdmin()" style="margin-top:10px; width:100%; background:#222">SAIR</button>
+            </div>
+        </div>
+
+        <div id="end-screen" class="overlay" style="display: none;">
+            <h2 id="end-msg" style="color:var(--danger)">FIM DE TRANSMISSÃO</h2>
+            <p id="end-stats"></p>
+            <button onclick="location.reload()">RECONECTAR</button>
+        </div>
+    </div>
+
+    <script>
+        const BIN_ID = '65f08573dc74654018b1eb73';
+        const API_KEY = '$2a$10$wTfD7H.7NqI3YqL4M7.8u.x09v2O0Z8qKx7Y7v7v7v7v7v7v7v7v';
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        const storeItems = {
+            ball: [
+                { id: 'b1', name: 'Padrão', color: '#fff', price: 0 },
+                { id: 'b2', name: 'Esmeralda', color: '#2ed573', price: 50 },
+                { id: 'b3', name: 'Supernova', color: '#ff4757', price: 150 }
+            ],
+            bar: [
+                { id: 'p1', name: 'Slim', size: 80, price: 0 },
+                { id: 'p2', name: 'Média', size: 110, price: 100 },
+                { id: 'p3', name: 'Titã', size: 160, price: 250 }
+            ],
+            bg: [
+                { id: 'bg1', name: 'Vácuo', val: '#0a0a0a', price: 0 },
+                { id: 'bg2', name: 'Nebulosa', val: 'linear-gradient(45deg, #1e3799, #000)', price: 80 },
+                { id: 'bg3', name: 'Cyberpunk', val: 'linear-gradient(180deg, #2c003e, #fe019a)', price: 200 }
+            ]
+        };
+
+        let user = JSON.parse(localStorage.getItem('bk_user')) || { coins: 0, owned: ['b1', 'p1', 'bg1'], equipped: { ball: 'b1', bar: 'p1', bg: 'bg1' }, nick: 'Player' };
+        let ranking = JSON.parse(localStorage.getItem('bk_rank')) || [];
+        let accounts = JSON.parse(localStorage.getItem('bk_accounts')) || {}; 
+        
+        let ball, paddle, bricks = [], particles = [], trail = [], score = 0, level = 1, running = false, godMode = false;
+        let keys = { left: false, right: false };
+
+        async function syncGlobalRank() {
+            try {
+                const res = await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}/latest`, { headers: { 'X-Master-Key': API_KEY } });
+                const data = await res.json();
+                if(data.record.ranking) { ranking = data.record.ranking; save(); updateRankingUI(); }
+            } catch(e) { console.log("Offline mode"); }
+        }
+
+        async function pushGlobalRank() {
+            try {
+                await fetch(`https://api.jsonbin.io/v3/b/${BIN_ID}`, {
+                    method: 'PUT',
+                    headers: { 'Content-Type': 'application/json', 'X-Master-Key': API_KEY },
+                    body: JSON.stringify({ ranking: ranking })
+                });
+            } catch(e) { console.log("Push failed"); }
+        }
+
+        function save() { 
+            localStorage.setItem('bk_user', JSON.stringify(user)); 
+            localStorage.setItem('bk_rank', JSON.stringify(ranking)); 
+            localStorage.setItem('bk_accounts', JSON.stringify(accounts));
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({ x, y, dx: (Math.random()-0.5)*5, dy: (Math.random()-0.5)*5, life: 1, color });
+            }
+        }
+
+        function applyVisuals() {
+            const bg = storeItems.bg.find(i => i.id === user.equipped.bg);
+            document.getElementById('game-bg').style.background = bg.val;
+            if(paddle) paddle.w = storeItems.bar.find(i => i.id === user.equipped.bar).size;
+        }
+
+        document.getElementById('shop-btn').onclick = (e) => {
+            e.stopPropagation();
+            running = false;
+            document.getElementById('shop-overlay').style.display = 'flex';
+            renderShop();
+        };
+
+        function renderShop() {
+            const grid = document.getElementById('shop-grid');
+            grid.innerHTML = "";
+            Object.keys(storeItems).forEach(type => {
+                storeItems[type].forEach(item => {
+                    const isOwned = user.owned.includes(item.id);
+                    const isEquipped = user.equipped[type] === item.id;
+                    grid.innerHTML += `
+                        <div class="shop-card" style="${isEquipped ? 'border-color:var(--primary)' : ''}">
+                            <h4>${item.name}</h4>
+                            ${isOwned ? `<span class="owned-tag">${isEquipped ? 'EQUIPADO' : 'POSSUI'}</span>` : `<div class="price">💰 ${item.price}</div>`}
+                            <button onclick="${isOwned ? `equip('${type}', '${item.id}')` : `buy('${item.id}', ${item.price})`}" 
+                                    style="padding: 5px; font-size:10px; width:100%; background:${isOwned ? (isEquipped ? '#444':'#2980b9') : '#27ae60'}">
+                                ${isOwned ? (isEquipped ? 'OK' : 'EQUIPAR') : 'COMPRAR'}
+                            </button>
+                        </div>`;
+                });
+            });
+        }
+
+        function buy(id, price) {
+            if(user.coins >= price) {
+                user.coins -= price; user.owned.push(id);
+                save(); renderShop(); updateUI();
+            }
+        }
+
+        function equip(type, id) {
+            user.equipped[type] = id;
+            save(); renderShop(); applyVisuals();
+        }
+
+        function closeShop() { document.getElementById('shop-overlay').style.display = 'none'; if(ball) { running = true; loop(); } }
+
+        window.onkeydown = (e) => {
+            if (e.key.toLowerCase() === 'p') {
+                let pass = prompt("Senha Master:");
+                if (pass === "labubu") { running = false; document.getElementById('admin-overlay').style.display = 'flex'; updateRankingUI(); }
+            }
+        };
+
+        function closeAdmin() { document.getElementById('admin-overlay').style.display = 'none'; if(ball) { running = true; loop(); } }
+        function admJump() { level = parseInt(document.getElementById('adm-lvl').value) || 1; spawnLevel(); updateUI(); }
+        function admAddCoins() { user.coins += parseInt(document.getElementById('adm-coins').value) || 0; save(); updateUI(); }
+        function admToggleGod() { godMode = !godMode; document.getElementById('god-btn').innerText = godMode ? "GOD: ON" : "GOD: OFF"; }
+        function admResetRank() { ranking = []; save(); pushGlobalRank(); updateRankingUI(); }
+        function admSetScore() {
+            let idx = document.getElementById('adm-rank-select').value;
+            ranking[idx].score = parseInt(document.getElementById('adm-rank-score').value);
+            save(); pushGlobalRank(); updateRankingUI();
+        }
+
+        function updateRankingUI() {
+            const box = document.getElementById('ranking-box');
+            const select = document.getElementById('adm-rank-select');
+            ranking.sort((a,b) => b.score - a.score);
+            box.innerHTML = "<strong>TOP PLAYERS:</strong>";
+            select.innerHTML = "";
+            ranking.slice(0, 5).forEach((r, i) => box.innerHTML += `<div class="rank-item"><span>${i+1}. ${r.nick}</span><span>${r.score}</span></div>`);
+            ranking.forEach((r, i) => select.innerHTML += `<option value="${i}">${r.nick}</option>`);
+        }
+
+        function updateUI() {
+            document.getElementById('coins-txt').innerText = user.coins;
+            document.getElementById('score-txt').innerText = score;
+            document.getElementById('lvl-txt').innerText = "NÍVEL " + level;
+        }
+
+        function spawnLevel() {
+            bricks = [];
+            for(let c=0; c<7; c++) for(let r=0; r<Math.min(3+level, 8); r++)
+                bricks.push({ x: c*65+15, y: r*20+40, w: 60, h: 15, active: true, c: `hsl(${(r*30)+(level*20)}, 70%, 50%)` });
+        }
+
+        function bootGame() {
+            const nickInput = document.getElementById("nick-input").value.trim() || "Player";
+            const passInput = document.getElementById("pass-input").value;
+            if(passInput.length < 1) { alert("Digite uma senha para proteger seu Nick!"); return; }
+            if (accounts[nickInput]) {
+                if (accounts[nickInput] !== passInput) { alert("Este Nick já tem dono e a senha está incorreta!"); return; }
+            } else {
+                accounts[nickInput] = passInput;
+                save();
+            }
+            user.nick = nickInput;
+            document.getElementById("main-menu").style.display = "none";
+            applyVisuals();
+            paddle = { x: 200, w: storeItems.bar.find(i => i.id === user.equipped.bar).size, h: 10 };
+            ball = { x: 240, y: 250, dx: 2.5, dy: -2.5, r: 6 };
+            spawnLevel(); running = true; loop();
+        }
+
+        // --- CONTROLES MOBILE CORRIGIDOS ---
+        function handleTouch(e) {
+            if(!paddle || !running) return;
+            e.preventDefault(); // Bloqueia gestos nativos do Chrome (recarregar/voltar)
+
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches;
+            
+            // Calcula escala entre o tamanho real do canvas e o que aparece na tela
+            const scaleX = canvas.width / rect.width;
+            
+            // Calcula a posição relativa ao canvas
+            let touchX = (touch.clientX - rect.left) * scaleX;
+            
+            // Centraliza a barra no dedo
+            let targetX = touchX - (paddle.w / 2);
+
+            // Mantém dentro dos limites
+            if(targetX < 0) targetX = 0;
+            if(targetX > canvas.width - paddle.w) targetX = canvas.width - paddle.w;
+
+            paddle.x = targetX;
+        }
+
+        canvas.addEventListener('touchstart', handleTouch, {passive: false});
+        canvas.addEventListener('touchmove', handleTouch, {passive: false});
+
+        function loop() {
+            if(!running) return;
+            ctx.clearRect(0,0,480,320);
+
+            particles.forEach((p, i) => {
+                p.x += p.dx; p.y += p.dy; p.life -= 0.02;
+                if(p.life <= 0) particles.splice(i, 1);
+                ctx.fillStyle = p.color; ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            });
+            ctx.globalAlpha = 1;
+
+            trail.push({x: ball.x, y: ball.y});
+            if(trail.length > 10) trail.shift();
+            trail.forEach((t, i) => {
+                ctx.beginPath(); ctx.arc(t.x, t.y, ball.r * (i/10), 0, Math.PI*2);
+                ctx.fillStyle = storeItems.ball.find(b => b.id === user.equipped.ball).color + "33";
+                ctx.fill();
+            });
+
+            if(keys.right && paddle.x < 480 - paddle.w) paddle.x += 8;
+            if(keys.left && paddle.x > 0) paddle.x -= 8;
+            
+            ctx.fillStyle = "#fff";
+            ctx.shadowBlur = 10; ctx.shadowColor = "#fff";
+            ctx.fillRect(paddle.x, 310, paddle.w, paddle.h);
+            ctx.shadowBlur = 0;
+
+            ball.x += ball.dx; ball.y += ball.dy;
+            if(ball.x < 0 || ball.x > 480) ball.dx *= -1;
+            if(ball.y < 0) ball.dy *= -1;
+            if(godMode && ball.y > 315) ball.dy = -Math.abs(ball.dy);
+            
+            if(ball.y > 300 && ball.y < 315 && ball.x > paddle.x && ball.x < paddle.x + paddle.w) {
+                ball.dy = -Math.abs(ball.dy);
+            }
+            
+            let remain = 0;
+            bricks.forEach(b => {
+                if(b.active) {
+                    remain++;
+                    if(ball.x > b.x && ball.x < b.x+b.w && ball.y > b.y && ball.y < b.y+b.h) {
+                        b.active = false; ball.dy *= -1; score += 10;
+                        createExplosion(b.x + b.w/2, b.y + b.h/2, b.c);
+                        if(Math.random()<0.15) { user.coins += 2; updateUI(); }
+                    } else {
+                        ctx.fillStyle = b.c;
+                        ctx.fillRect(b.x, b.y, b.w, b.h);
+                    }
+                }
+            });
+
+            ctx.fillStyle = storeItems.ball.find(b => b.id === user.equipped.ball).color;
+            ctx.beginPath(); ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI*2); ctx.fill();
+
+            if(remain === 0) { level++; spawnLevel(); }
+            
+            if(ball.y > 335 && !godMode) { 
+                running = false;
+                let existingPlayer = ranking.find(r => r.nick.toLowerCase() === user.nick.toLowerCase());
+                if(existingPlayer) {
+                    if(score > existingPlayer.score) existingPlayer.score = score;
+                } else {
+                    ranking.push({ nick: user.nick, score: score });
+                }
+                save();
+                pushGlobalRank();
+                document.getElementById('end-screen').style.display='flex';
+                document.getElementById('end-stats').innerText = `PONTOS: ${score}`;
+            } else requestAnimationFrame(loop);
+        }
+
+        window.addEventListener('keydown', (e) => { if(e.key==='ArrowLeft' || e.key==='a') keys.left=true; if(e.key==='ArrowRight' || e.key==='d') keys.right=true; });
+        window.addEventListener('keyup', (e) => { if(e.key==='ArrowLeft' || e.key==='a') keys.left=false; if(e.key==='ArrowRight' || e.key==='d') keys.right=false; });
+        
+        syncGlobalRank();
+        updateUI();
+    </script>
+</body>
+</html>
